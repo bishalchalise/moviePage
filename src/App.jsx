@@ -1,5 +1,9 @@
 import React, { useState, useEffect } from "react";
 import Search from "./components/Search";
+import Spinner from "./components/Spinner";
+import MovieCard from "./components/MovieCard";
+import { useDebounce} from "react-use";
+import { updateSearchCount } from "./appwrite";
 
 const API_KEY = import.meta.env.VITE_TMBD_API_KEY;
 
@@ -16,13 +20,19 @@ const App = () => {
   const [errorMessage, setErrorMessage] = useState("");
 
   const [movieList, setMovieList] = useState([]);
-  const [isLoading, setIsLaoding] = useState(false);
+  const [isLoading, setIsLaoding] = useState(true);
+  const [debounceSearchTerm, setDebounceSearchTerm] = useState('');  
 
-  const fetchMovies = async () => {
+
+ useDebounce(() => setDebounceSearchTerm(searchTerm), 700, [searchTerm])
+
+  const fetchMovies = async (query = "") => {
     setIsLaoding(true);
     setErrorMessage("");
     try {
-      const endpoint = "/api/discover/movie?sort_by=popularity.desc";
+      const endpoint = query ?
+       `/api/search//movie?query=${encodeURIComponent(query)}`
+       :"/api/discover/movie?sort_by=popularity.desc";
       const response = await fetch(endpoint, API_OPTIONS);
       if (!response) {
         throw new Error("Could not fetch the movie");
@@ -35,6 +45,9 @@ const App = () => {
         return;
       }
       setMovieList(data.results || []);
+        if(query && data.results.length > 0) {
+        await updateSearchCount(query, data.results[0]);
+        }
       setIsLaoding(false);
     } catch (error) {
       console.error(`Error fetching movies : ${error.message}`);
@@ -45,8 +58,8 @@ const App = () => {
   };
 
   useEffect(() => {
-    fetchMovies();
-  }, []);
+    fetchMovies(debounceSearchTerm);
+  }, [debounceSearchTerm ]);
   return (
     <main>
       <div className="pattern" />
@@ -60,18 +73,20 @@ const App = () => {
           <Search searchTerm={searchTerm} setSearchTerm={setSearchTerm} />
         </header>
         <section className="all-movies">
-          <h2>All Movies</h2>
+          <h2 className = "mt-[40px]">All Movies</h2>
           {isLoading ? (
-            <p className="text-white">Loading...</p>
+           <Spinner/>
           ) : errorMessage ? (
             <p className="text-red-500">{errorMessage}</p>
           ) : (
             <ul>
               {movieList.map((movie) => {
                 return (
-                  <p key={movie.id} className="text-white">
-                    {movie.title}
-                  </p>
+              console.log(movie),
+              <MovieCard movie={movie} key={movie.id} />
+
+
+
                 );
               })}
             </ul>
@@ -83,3 +98,5 @@ const App = () => {
 };
 
 export default App;
+
+
